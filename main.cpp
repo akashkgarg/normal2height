@@ -6,7 +6,7 @@
 
 #include "laplacian.h"
 
-using VecXb = Eigen::Matrix<char, Eigen::Dynamic, 1>;
+using VecXb = Eigen::Matrix<unsigned char, Eigen::Dynamic, 1>;
 
 
 // Writes a grayscale PGM
@@ -17,17 +17,17 @@ void write_pgm(const std::string& ppm_file,
 {
     std::ofstream out(ppm_file);//, std::ios::binary);
     if (out) {
-        // Convert floats in (0,1) to bytes (-128, 127)
-        const VecXb bytes = ((data * 255.0f).array() - 128.0f).matrix().template cast<char>();
-        const char mn = bytes.minCoeff();
-        const char mx = bytes.maxCoeff();
+        // Convert floats in (0,1) to ints (0,255)
+        const Eigen::VectorXi bytes = (data * 255.0f).template cast<int>();
+        const int mn = bytes.minCoeff();
+        const int mx = bytes.maxCoeff();
         std::cout << "Mn/mx: " << int(mn) << " " << int(mx) << "\n";
 
         // Header
         out <<  "P2 " << width << " " << height << " 255\n";
         //out <<  "P5\n" << width << " " << height << "\n255\n";
         for (int i=0; i<bytes.size(); ++i) {
-            out << int(bytes[i])+128 << " ";
+            out << int(bytes[i]) << " ";
         }
         //out.write((const char*)bytes.data(), width * height);
         out.close();
@@ -74,12 +74,15 @@ int main(int argv, char** argc)
     int width, height;
     VecXb bytes = read_ppm(in_ppm, width, height);
 
-    // Convert bytes (-128, 127) to floats (-1.0, 1.0)
-    Eigen::VectorXf normals = (((bytes.cast<float>().array() + 128.0f) / 255.0f) - 0.5f).matrix() * 2.0;
+    // Convert bytes (0, 255) to floats (-1.0, 1.0)
+    Eigen::VectorXf normals = ((bytes.cast<float>() / 255.0f).array() - 0.5f).matrix() * 2.0f;
     for (int i=0; i<width*height; ++i) {
         normals.segment<3>(3*i).normalize();
     }
     std::cout << normals.head<3>().transpose() << "; " << normals.segment<3>(300).transpose() << "\n";
+    //for (int i=0; i<width*height; ++i) {
+    //    std::cout << normals.segment<3>(3*i).transpose() << "\n";
+    //}
 
     Eigen::VectorXf heights = normalsToHeightField2(normals, width, height);
     std::cout << "Solve finished\n";
