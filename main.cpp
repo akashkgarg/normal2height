@@ -6,8 +6,6 @@
 
 #include "laplacian.h"
 
-using VecXb = Eigen::Matrix<unsigned char, Eigen::Dynamic, 1>;
-
 
 // Writes a grayscale PGM
 template <typename Derived>
@@ -34,17 +32,17 @@ void write_pgm(const std::string& ppm_file,
     }
 }
 
-VecXb read_ppm(const std::string& ppm_file,
+Eigen::VectorXi read_ppm(const std::string& ppm_file,
                         int& width, int& height)
 {
-    std::ifstream in(ppm_file, std::ios::binary);
+    std::ifstream in(ppm_file);
     if (in) {
         std::string format;
         in >> format;
 
-        if (format != "P6") {
-            std::cerr << "Only read P6 for now.\n";
-            return VecXb();
+        if (format != "P3") {
+            std::cerr << "Only read P3 for now.\n";
+            return Eigen::VectorXi();
         }
 
         int max_val;
@@ -52,13 +50,16 @@ VecXb read_ppm(const std::string& ppm_file,
         in.get();
         std::cout << width << "; " << height << "; " << max_val << "\n";
 
-        VecXb bytes(width * height * 3);
-        in.read((char*)bytes.data(), width * height * 3);
+        Eigen::VectorXi input(width * height * 3);
+        for (int i=0; i<width*height*3; ++i) {
+            in >> input[i];
+        }
+        //in.read((char*)bytes.data(), width * height * 3);
 
-        return bytes;
+        return input;
     }
 
-    return VecXb();
+    return Eigen::VectorXi();
 }
 
 int main(int argv, char** argc)
@@ -72,10 +73,10 @@ int main(int argv, char** argc)
     const std::string out_pgm = argc[2];
 
     int width, height;
-    VecXb bytes = read_ppm(in_ppm, width, height);
+    Eigen::VectorXi rgb = read_ppm(in_ppm, width, height);
 
     // Convert bytes (0, 255) to floats (-1.0, 1.0)
-    Eigen::VectorXf normals = ((bytes.cast<float>() / 255.0f).array() - 0.5f).matrix() * 2.0f;
+    Eigen::VectorXf normals = ((rgb.cast<float>() / 255.0f).array() - 0.5f).matrix() * 2.0f;
     for (int i=0; i<width*height; ++i) {
         normals.segment<3>(3*i).normalize();
     }
@@ -84,7 +85,7 @@ int main(int argv, char** argc)
     //    std::cout << normals.segment<3>(3*i).transpose() << "\n";
     //}
 
-    Eigen::VectorXf heights = normalsToHeightField2(normals, width, height);
+    Eigen::VectorXf heights = normalsToHeightField(normals, width, height);
     std::cout << "Solve finished\n";
 
     const float mn = heights.minCoeff();

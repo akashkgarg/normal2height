@@ -53,11 +53,13 @@ Eigen::VectorXf normalsToHeightField(const Eigen::MatrixBase<Derived>& normals,
             deltas[curr_pixel] = 0.0;
             //if (x + 1 < width && x - 1 >= 0)
             {
-                deltas[curr_pixel] += normals[3*next_pixel_x] - normals[3*prev_pixel_x];
+                deltas[curr_pixel] += normals[3*next_pixel_x] - normals[3*curr_pixel];
+                //deltas[curr_pixel] += normals[3*next_pixel_x] - normals[3*prev_pixel_x];
             }
             //if (y + 1 < height && y - 1 >= 0)
             {
-                deltas[curr_pixel] += normals[3*next_pixel_y+1] - normals[3*prev_pixel_y+1];
+                deltas[curr_pixel] += normals[3*next_pixel_y+1] - normals[3*curr_pixel+1];
+                //deltas[curr_pixel] += normals[3*next_pixel_y+1] - normals[3*prev_pixel_y+1];
             }
         }
     }
