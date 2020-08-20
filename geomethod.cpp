@@ -26,11 +26,9 @@ QImage norm_image(const Eigen::VectorXd &hs, int width, int height)
     return img;
 }
 
-Eigen::VectorXd integrate_normals_iterative(const Eigen::Matrix3Xd &normals, int width, int height, int iterations)
+std::pair<Eigen::SparseMatrix<double>, Eigen::VectorXd>
+compute_D_deltas(const Eigen::Matrix3Xd &normals, int width, int height)
 {
-    Eigen::VectorXd h = Eigen::VectorXd::Zero(width * height);
-    Eigen::VectorXd hold = Eigen::VectorXd::Zero(width * height);
-
     auto colidx = [width, height](int i, int j) -> int {
         if (i >= height) i = 0;
         if (i < 0) i = height - 1;
@@ -40,11 +38,10 @@ Eigen::VectorXd integrate_normals_iterative(const Eigen::Matrix3Xd &normals, int
         return idx;
     };
 
-    // precompute \div n
-    Eigen::VectorXd div_n = Eigen::VectorXd::Zero(width * height);
     std::vector<Eigen::Triplet<double>> D_triplets;
     D_triplets.reserve(8 * width * height);
     Eigen::VectorXd deltas(4 * width * height);
+
     //  Setup our delta equations
     int row = 0;
     for (int i = 0; i < height; ++i) {
@@ -77,7 +74,28 @@ Eigen::VectorXd integrate_normals_iterative(const Eigen::Matrix3Xd &normals, int
     }
     Eigen::SparseMatrix<double> D(4*width * height, width * height);
     D.setFromTriplets(D_triplets.begin(), D_triplets.end());
-    div_n = D.transpose() * deltas;
+
+    return std::make_pair(D, deltas);
+}
+
+Eigen::VectorXd integrate_normals_iterative(const Eigen::Matrix3Xd &normals, int width, int height, int iterations)
+{
+    Eigen::VectorXd h = Eigen::VectorXd::Zero(width * height);
+    Eigen::VectorXd hold = Eigen::VectorXd::Zero(width * height);
+
+    auto colidx = [width, height](int i, int j) -> int {
+        if (i >= height) i = 0;
+        if (i < 0) i = height - 1;
+        if (j >= width) j = 0;
+        if (j < 0) j = width - 1;
+        int idx = i * width + j;
+        return idx;
+    };
+
+    // precompute \div n
+    Eigen::VectorXd div_n = Eigen::VectorXd::Zero(width * height);
+    auto D_deltas = compute_D_deltas(normals, width, height);
+    div_n = D_deltas.first.transpose() * D_deltas.second;
 
     for (int iter = 0; iter <= iterations; ++iter) {
         for (int i = 0; i < height; ++i) {
@@ -98,68 +116,7 @@ Eigen::VectorXd integrate_normals_lsq(const Eigen::Matrix3Xd &normals, int width
 {
     Eigen::VectorXd h = Eigen::VectorXd::Zero(width * height);
 
-    std::vector<Eigen::Triplet<double>> D_triplets;
-    D_triplets.reserve(8 * width * height);
-    Eigen::VectorXd deltas(4 * width * height);
-
-    auto colidx = [width](int i, int j) -> int {
-        int idx = i * width + j;
-        return idx;
-    };
-
-    //  Setup our delta equations
-    int row = 0;
-    for (int i = 0; i < height; ++i) {
-        for (int j = 0; j < width; ++j) {
-            Eigen::Vector3d n = normals.col(colidx(i ,j));
-
-            // left
-            if (j == 0) {
-                // periodic
-                D_triplets.emplace_back(row, colidx(i, width - 1), -1.0);
-            } else {
-                D_triplets.emplace_back(row, colidx(i, j - 1), -1.0);
-            }
-            D_triplets.emplace_back(row, colidx(i, j), 1.0);
-            deltas[row] = n.dot(Eigen::Vector3d(-1, 0, 0));
-            ++row;
-
-            // right
-            if (j + 1 >= width) {
-                // periodic
-                D_triplets.emplace_back(row, colidx(i, 0), -1.0);
-            } else {
-                D_triplets.emplace_back(row, colidx(i, j + 1), -1.0);
-            }
-            D_triplets.emplace_back(row, colidx(i, j), 1.0);
-            deltas[row] = n.dot(Eigen::Vector3d(1, 0, 0));
-            ++row;
-
-            // top
-            if (i + 1 >= height) {
-                D_triplets.emplace_back(row, colidx(0, j), -1.0);
-            } else {
-                D_triplets.emplace_back(row, colidx(i + 1, j), -1.0);
-            }
-            D_triplets.emplace_back(row, colidx(i, j), 1.0);
-            deltas[row] = n.dot(Eigen::Vector3d(0, 1, 0));
-            ++row;
-
-            // bottom
-            if (i == 0) {
-                D_triplets.emplace_back(row, colidx(height - 1, j), -1.0);
-            } else {
-                D_triplets.emplace_back(row, colidx(i - 1, j), -1.0);
-            }
-            D_triplets.emplace_back(row, colidx(i, j), 1.0);
-            deltas[row] = n.dot(Eigen::Vector3d(0, -1, 0));
-            ++row;
-        }
-    }
-
-    Eigen::SparseMatrix<double> D(4*width * height, width * height);
-    D.setFromTriplets(D_triplets.begin(), D_triplets.end());
-
+    auto [D, deltas] = compute_D_deltas(normals, width, height);
     Eigen::SparseMatrix<double> A = D.transpose() * D;
 
     std::cout << "Factor\n";
