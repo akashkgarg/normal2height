@@ -7,6 +7,92 @@
 
 #include <iostream>
 
+QImage norm_image(const Eigen::VectorXd &hs, int width, int height)
+{
+    const double min = hs.minCoeff();
+    const double max = hs.maxCoeff();
+    std::cout << "min: " << min << " max: " << max << std::endl;
+    QImage img(width, height, QImage::Format_RGB32);
+
+    for (int i = 0; i < height; ++i) {
+        for (int j = 0; j < width; ++j) {
+            int idx = i * width + j;
+            int color = (int)(255.0 *  (hs[idx] - min) / (max - min));
+            img.setPixelColor(j, i, QColor(color, color, color));
+        }
+    }
+
+    return img;
+}
+
+Eigen::VectorXd integrate_normals_iterative(const Eigen::Matrix3Xd &normals, int width, int height)
+{
+    Eigen::VectorXd h = Eigen::VectorXd::Zero(width * height);
+    Eigen::VectorXd hold = Eigen::VectorXd::Zero(width * height);
+
+    auto colidx = [width, height](int i, int j) -> int {
+        if (i >= height) i = 0;
+        if (i < 0) i = height - 1;
+        if (j >= width) j = 0;
+        if (j < 0) j = width - 1;
+        int idx = i * width + j;
+        return idx;
+    };
+
+    // precompute \div n
+    Eigen::VectorXd div_n = Eigen::VectorXd::Zero(width * height);
+    std::vector<Eigen::Triplet<double>> D_triplets;
+    D_triplets.reserve(8 * width * height);
+    Eigen::VectorXd deltas(4 * width * height);
+    //  Setup our delta equations
+    int row = 0;
+    for (int i = 0; i < height; ++i) {
+        for (int j = 0; j < width; ++j) {
+            Eigen::Vector3d n = normals.col(colidx(i ,j));
+            // left
+            D_triplets.emplace_back(row, colidx(i, j - 1), -1.0);
+            D_triplets.emplace_back(row, colidx(i, j), 1.0);
+            deltas[row] = n.dot(Eigen::Vector3d(-1, 0, 0));
+            ++row;
+
+            // right
+            D_triplets.emplace_back(row, colidx(i, j + 1), -1.0);
+            D_triplets.emplace_back(row, colidx(i, j), 1.0);
+            deltas[row] = n.dot(Eigen::Vector3d(1, 0, 0));
+            ++row;
+
+            // top
+            D_triplets.emplace_back(row, colidx(i + 1, j), -1.0);
+            D_triplets.emplace_back(row, colidx(i, j), 1.0);
+            deltas[row] = n.dot(Eigen::Vector3d(0, 1, 0));
+            ++row;
+
+            // bottom
+            D_triplets.emplace_back(row, colidx(i - 1, j), -1.0);
+            D_triplets.emplace_back(row, colidx(i, j), 1.0);
+            deltas[row] = n.dot(Eigen::Vector3d(0, -1, 0));
+            ++row;
+        }
+    }
+    Eigen::SparseMatrix<double> D(4*width * height, width * height);
+    D.setFromTriplets(D_triplets.begin(), D_triplets.end());
+    div_n = D.transpose() * deltas;
+
+    for (int iter = 0; iter <= 1000; ++iter) {
+        for (int i = 0; i < height; ++i) {
+            for (int j = 0; j < width; ++j) {
+                h[colidx(i, j)] = 0.25 * (div_n[colidx(i, j)] + hold[colidx(i + 1, j)] + hold[colidx(i - 1, j)] + hold[colidx(i, j + 1)] + hold[colidx(i, j - 1)]);
+            }
+        }
+        hold = h;
+        if (iter % 1000 == 0) {
+            QImage img = norm_image(h, width, height);
+            img.save(QString("iteration_%1.jpg").arg(iter));
+        }
+    }
+    return h;
+}
+
 Eigen::VectorXd integrate_normals_lsq(const Eigen::Matrix3Xd &normals, int width, int height)
 {
     Eigen::VectorXd h = Eigen::VectorXd::Zero(width * height);
@@ -112,24 +198,6 @@ Eigen::VectorXd integrate_normals(const Eigen::Matrix3Xd &normals, int width, in
     return (heights_x + heights_y);
 }
 
-QImage norm_image(const Eigen::VectorXd &hs, int width, int height)
-{
-    const double min = hs.minCoeff();
-    const double max = hs.maxCoeff();
-    std::cout << "min: " << min << " max: " << max << std::endl;
-    QImage img(width, height, QImage::Format_RGB32);
-
-    for (int i = 0; i < height; ++i) {
-        for (int j = 0; j < width; ++j) {
-            int idx = i * width + j;
-            int color = (int)(255.0 *  (hs[idx] - min) / (max - min));
-            img.setPixelColor(j, i, QColor(color, color, color));
-        }
-    }
-
-    return img;
-}
-
 int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
@@ -165,13 +233,14 @@ int main(int argc, char **argv)
         for (int j = 0; j < width; ++j) {
             Eigen::Vector3d n(normal_img.pixelColor(j, i).redF() * 2 - 1.0,
                               normal_img.pixelColor(j, i).greenF() * 2 - 1.0,
-                              normal_img.pixelColor(j, i).blueF());
+                              normal_img.pixelColor(j, i).blueF() * 2 - 1.0);
             normals.col(i * normal_img.width() + j) = n.normalized();
         }
     }
 
-    // Eigen::VectorXd heights = integrate_normals(normals, width, height);
-    Eigen::VectorXd heights = integrate_normals_lsq(normals, width, height);
+    //Eigen::VectorXd heights = integrate_normals(normals, width, height);
+    //Eigen::VectorXd heights = integrate_normals_lsq(normals, width, height);
+    Eigen::VectorXd heights = integrate_normals_iterative(normals, width, height);
 
     QImage height_img = norm_image(heights, width, height);
     // Flip the results back into what Qt expects.
