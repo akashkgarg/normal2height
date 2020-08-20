@@ -1,6 +1,7 @@
 #include <QImage>
 #include <QCoreApplication>
 #include <QCommandLineParser>
+#include <QDebug>
 
 #include <Eigen/Core>
 #include <Eigen/Sparse>
@@ -25,7 +26,7 @@ QImage norm_image(const Eigen::VectorXd &hs, int width, int height)
     return img;
 }
 
-Eigen::VectorXd integrate_normals_iterative(const Eigen::Matrix3Xd &normals, int width, int height)
+Eigen::VectorXd integrate_normals_iterative(const Eigen::Matrix3Xd &normals, int width, int height, int iterations)
 {
     Eigen::VectorXd h = Eigen::VectorXd::Zero(width * height);
     Eigen::VectorXd hold = Eigen::VectorXd::Zero(width * height);
@@ -78,17 +79,17 @@ Eigen::VectorXd integrate_normals_iterative(const Eigen::Matrix3Xd &normals, int
     D.setFromTriplets(D_triplets.begin(), D_triplets.end());
     div_n = D.transpose() * deltas;
 
-    for (int iter = 0; iter <= 1000; ++iter) {
+    for (int iter = 0; iter <= iterations; ++iter) {
         for (int i = 0; i < height; ++i) {
             for (int j = 0; j < width; ++j) {
                 h[colidx(i, j)] = 0.25 * (div_n[colidx(i, j)] + hold[colidx(i + 1, j)] + hold[colidx(i - 1, j)] + hold[colidx(i, j + 1)] + hold[colidx(i, j - 1)]);
             }
         }
         hold = h;
-        if (iter % 1000 == 0) {
-            QImage img = norm_image(h, width, height);
-            img.save(QString("iteration_%1.jpg").arg(iter));
-        }
+        // if (iter % 1000 == 0) {
+        //     QImage img = norm_image(h, width, height);
+        //     img.save(QString("iteration_%1.jpg").arg(iter));
+        // }
     }
     return h;
 }
@@ -211,6 +212,9 @@ int main(int argc, char **argv)
     parser.addPositionalArgument("source", QCoreApplication::translate("main", "Source normal file ."));
     parser.addPositionalArgument("destination", QCoreApplication::translate("main", "Destination file."));
 
+    parser.addOption(QCommandLineOption({"m", "method"}, "Method to use for solving normal -> height", "method", "lsq"));
+    parser.addOption(QCommandLineOption("iter", "Iterations to when method is set to iterative", "iterations", "1000"));
+
     // Process the actual command line arguments given by the user
     parser.process(app);
 
@@ -238,9 +242,17 @@ int main(int argc, char **argv)
         }
     }
 
-    //Eigen::VectorXd heights = integrate_normals(normals, width, height);
-    //Eigen::VectorXd heights = integrate_normals_lsq(normals, width, height);
-    Eigen::VectorXd heights = integrate_normals_iterative(normals, width, height);
+    QString method = parser.value("method");
+    Eigen::VectorXd heights;
+    if (method == "lsq") {
+        heights = integrate_normals_lsq(normals, width, height);
+    } else if (method == "iterative") {
+        int iterations = parser.value("iter").toInt();
+        heights = integrate_normals_iterative(normals, width, height, iterations);
+    } else {
+        qCritical() << "Invalid method: " << method << ". Use either lsq or iterative";
+        parser.showHelp(1);
+    }
 
     QImage height_img = norm_image(heights, width, height);
     // Flip the results back into what Qt expects.
