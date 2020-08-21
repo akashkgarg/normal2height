@@ -53,12 +53,9 @@ compute_gradient(const Eigen::VectorXd &heights, int width, int height)
 
             double dx = tr + 2*r + br -tl - 2*l - bl;
             double dy = bl + 2*b + br -tl - 2*t - tr;
-            double dz = -dx - dy;
+            double dz = 1.0;
 
             Eigen::Vector3d n = Eigen::Vector3d(dx, dy, dz);
-            if (dz < 0) {
-                n = -n;
-            }
 
             n.normalize();
             normals.col(colidx(i, j)) = n;
