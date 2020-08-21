@@ -35,7 +35,11 @@ add_executable(n2h
 add_executable(n2hgeo
     geomethod.cpp)
 
+add_executable(h2n
+    h2n.cpp)
+
 include_directories(${PROJECT_SOURCE_DIR})
 include_directories(${EIGEN3_INCLUDE_DIR})
 target_link_libraries(n2hgeo Qt5::Gui)
 target_link_libraries(n2h Qt5::Gui)
+target_link_libraries(h2n Qt5::Gui)
