@@ -25,7 +25,7 @@ QImage norm_image(const Eigen::Matrix3Xd &normals, int width, int height)
 }
 
 Eigen::Matrix3Xd
-compute_gradient(const Eigen::VectorXd &heights, int width, int height)
+compute_gradient(const Eigen::VectorXd &heights, int width, int height, double strength)
 {
     auto colidx = [width, height](int i, int j) -> int {
         if (i >= height) i = 0;
@@ -53,7 +53,7 @@ compute_gradient(const Eigen::VectorXd &heights, int width, int height)
 
             double dx = tr + 2*r + br -tl - 2*l - bl;
             double dy = bl + 2*b + br -tl - 2*t - tr;
-            double dz = 1.0;
+            double dz = strength;
 
             Eigen::Vector3d n = Eigen::Vector3d(dx, dy, dz);
 
@@ -76,6 +76,7 @@ int main(int argc, char **argv)
 
     parser.addPositionalArgument("source", QCoreApplication::translate("main", "Source height file ."));
     parser.addPositionalArgument("destination", QCoreApplication::translate("main", "Destination file."));
+    parser.addOption(QCommandLineOption({"s", "strength"}, "how much to weight the z-dir normal", "strength", "1"));
 
     // Process the actual command line arguments given by the user
     parser.process(app);
@@ -101,7 +102,8 @@ int main(int argc, char **argv)
         }
     }
 
-    Eigen::Matrix3Xd normals = compute_gradient(heights, width, height);
+    double strength = 1.0 / (double)parser.value("strength").toInt();
+    Eigen::Matrix3Xd normals = compute_gradient(heights, width, height, strength);
 
     QImage normal_img = norm_image(normals, width, height);
     // Flip the results back into what Qt expects.
