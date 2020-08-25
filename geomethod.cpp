@@ -2,6 +2,7 @@
 #include <QCoreApplication>
 #include <QCommandLineParser>
 #include <QDebug>
+#include <QFileInfo>
 
 #include <Eigen/Core>
 #include <Eigen/Sparse>
@@ -27,7 +28,7 @@ QImage norm_image(const Eigen::VectorXd &hs, int width, int height)
 }
 
 std::pair<Eigen::SparseMatrix<double>, Eigen::VectorXd>
-compute_D_deltas(const Eigen::Matrix3Xd &normals, int width, int height)
+compute_D_deltas(const Eigen::Matrix3Xd &normals, int width, int height, const Eigen::VectorXd &mask_vec)
 {
     auto colidx = [width, height](int i, int j) -> int {
         if (i >= height) i = 0;
@@ -47,28 +48,29 @@ compute_D_deltas(const Eigen::Matrix3Xd &normals, int width, int height)
     for (int i = 0; i < height; ++i) {
         for (int j = 0; j < width; ++j) {
             Eigen::Vector3d n = normals.col(colidx(i ,j));
+
             // left
             D_triplets.emplace_back(row, colidx(i, j - 1), -1.0);
             D_triplets.emplace_back(row, colidx(i, j), 1.0);
-            deltas[row] = n.dot(Eigen::Vector3d(-1, 0, 0));
+            deltas[row] = n.dot(Eigen::Vector3d(-1, 0, 0)) * mask_vec[colidx(i, j - 1)];
             ++row;
 
             // right
             D_triplets.emplace_back(row, colidx(i, j + 1), -1.0);
             D_triplets.emplace_back(row, colidx(i, j), 1.0);
-            deltas[row] = n.dot(Eigen::Vector3d(1, 0, 0));
+            deltas[row] = n.dot(Eigen::Vector3d(1, 0, 0)) * mask_vec[colidx(i, j + 1)];
             ++row;
 
             // top
             D_triplets.emplace_back(row, colidx(i + 1, j), -1.0);
             D_triplets.emplace_back(row, colidx(i, j), 1.0);
-            deltas[row] = n.dot(Eigen::Vector3d(0, 1, 0));
+            deltas[row] = n.dot(Eigen::Vector3d(0, 1, 0)) * mask_vec[colidx(i + 1, j)];
             ++row;
 
             // bottom
             D_triplets.emplace_back(row, colidx(i - 1, j), -1.0);
             D_triplets.emplace_back(row, colidx(i, j), 1.0);
-            deltas[row] = n.dot(Eigen::Vector3d(0, -1, 0));
+            deltas[row] = n.dot(Eigen::Vector3d(0, -1, 0)) * mask_vec[colidx(i  - 1, j)];
             ++row;
         }
     }
@@ -78,7 +80,9 @@ compute_D_deltas(const Eigen::Matrix3Xd &normals, int width, int height)
     return std::make_pair(D, deltas);
 }
 
-Eigen::VectorXd integrate_normals_iterative(const Eigen::Matrix3Xd &normals, int width, int height, int iterations)
+Eigen::VectorXd integrate_normals_iterative(const Eigen::Matrix3Xd &normals,
+                                            const Eigen::VectorXd &mask,
+                                            int width, int height, int iterations)
 {
     Eigen::VectorXd h = Eigen::VectorXd::Zero(width * height);
     Eigen::VectorXd hold = Eigen::VectorXd::Zero(width * height);
@@ -94,7 +98,7 @@ Eigen::VectorXd integrate_normals_iterative(const Eigen::Matrix3Xd &normals, int
 
     // precompute \div n
     Eigen::VectorXd div_n = Eigen::VectorXd::Zero(width * height);
-    auto D_deltas = compute_D_deltas(normals, width, height);
+    auto D_deltas = compute_D_deltas(normals, width, height, mask);
     div_n = D_deltas.first.transpose() * D_deltas.second;
 
     for (int iter = 0; iter <= iterations; ++iter) {
@@ -112,11 +116,13 @@ Eigen::VectorXd integrate_normals_iterative(const Eigen::Matrix3Xd &normals, int
     return h;
 }
 
-Eigen::VectorXd integrate_normals_lsq(const Eigen::Matrix3Xd &normals, int width, int height)
+Eigen::VectorXd integrate_normals_lsq(const Eigen::Matrix3Xd &normals,
+                                      const Eigen::VectorXd &mask,
+                                      int width, int height)
 {
     Eigen::VectorXd h = Eigen::VectorXd::Zero(width * height);
 
-    auto [D, deltas] = compute_D_deltas(normals, width, height);
+    auto [D, deltas] = compute_D_deltas(normals, width, height, mask);
     Eigen::SparseMatrix<double> A = D.transpose() * D;
 
     std::cout << "Factor\n";
@@ -156,6 +162,27 @@ Eigen::VectorXd integrate_normals(const Eigen::Matrix3Xd &normals, int width, in
     return (heights_x + heights_y);
 }
 
+Eigen::VectorXd create_mask_from_image(const QString &filepath, int width, int height)
+{
+    Eigen::VectorXd mask = Eigen::VectorXd::Ones(width * height);
+    if (!QFileInfo(filepath).exists()) {
+        return mask;
+    }
+    QImage image(filepath);
+    image = image.mirrored(false,true); // flip to make things consistent
+    if (image.width() != width || image.height() != height) {
+        qWarning() << "Mask image does not match input image dimensions";
+        return mask;
+    }
+
+    for (int i = 0; i < height; ++i) {
+        for (int j = 0; j < width; ++j) {
+            mask[i * width + j] = image.pixelColor(j, i).redF();
+        }
+    }
+    return mask;
+}
+
 int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
@@ -171,6 +198,7 @@ int main(int argc, char **argv)
 
     parser.addOption(QCommandLineOption({"m", "method"}, "Method to use for solving normal -> height", "method", "lsq"));
     parser.addOption(QCommandLineOption("iter", "Iterations to when method is set to iterative", "iterations", "1000"));
+    parser.addOption(QCommandLineOption("mask", "mask image to use for weighted solves", "mask", ""));
 
     // Process the actual command line arguments given by the user
     parser.process(app);
@@ -199,13 +227,16 @@ int main(int argc, char **argv)
         }
     }
 
+    QString mask_image_path = parser.value("mask");
+    Eigen::VectorXd mask = create_mask_from_image(mask_image_path, width, height);
+
     QString method = parser.value("method");
     Eigen::VectorXd heights;
     if (method == "lsq") {
-        heights = integrate_normals_lsq(normals, width, height);
+        heights = integrate_normals_lsq(normals, mask, width, height);
     } else if (method == "iterative") {
         int iterations = parser.value("iter").toInt();
-        heights = integrate_normals_iterative(normals, width, height, iterations);
+        heights = integrate_normals_iterative(normals, mask, width, height, iterations);
     } else {
         qCritical() << "Invalid method: " << method << ". Use either lsq or iterative";
         parser.showHelp(1);
