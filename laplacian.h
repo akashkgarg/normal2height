@@ -875,19 +875,20 @@ Eigen::VectorXf normalsToHeightFieldIterativeER(const Eigen::Matrix3Xf& normals,
             int iy1 = idx(x, y+1);
 
             const float ws_sum = mask(0, ix0) + mask(1, iy0) + mask(0, i) + mask(1, i);
-
-            out_heights[i] = (in_heights[idx(x-1,y)] - normals.col(idx(x-1,y))[0]) * mask(0, ix0);
-            out_heights[i] += (in_heights[idx(x,y-1)] - normals.col(idx(x,y-1))[1]) * mask(1, iy0);
-            out_heights[i] += (in_heights[idx(x+1,y)] + normals.col(idx(x+1,y))[0]) * mask(0, i);
-            out_heights[i] += (in_heights[idx(x,y+1)] + normals.col(idx(x,y+1))[1]) * mask(1, i);
-
-            out_heights[i] /= ws_sum;
-            //out_heights[idx(x,y)] = (
-            //        in_heights[idx(x-1,y)] - normals.col(idx(x-1,y))[0] +
-            //        in_heights[idx(x,y-1)] - normals.col(idx(x,y-1))[1] +
-            //        in_heights[idx(x+1,y)] + normals.col(idx(x+1,y))[0] +
-            //        in_heights[idx(x,y+1)] + normals.col(idx(x,y+1))[1]
-            //        ) * 0.25f;
+            if (ws_sum < 1.0e-8) {
+                out_heights[idx(x,y)] = (
+                        in_heights[idx(x-1,y)] - normals.col(idx(x-1,y))[0] +
+                        in_heights[idx(x,y-1)] - normals.col(idx(x,y-1))[1] +
+                        in_heights[idx(x+1,y)] + normals.col(idx(x+1,y))[0] +
+                        in_heights[idx(x,y+1)] + normals.col(idx(x,y+1))[1]
+                        ) * 0.25f;
+            } else {
+                out_heights[i] = (in_heights[idx(x-1,y)] - normals.col(idx(x-1,y))[0]) * mask(0, ix0);
+                out_heights[i] += (in_heights[idx(x,y-1)] - normals.col(idx(x,y-1))[1]) * mask(1, iy0);
+                out_heights[i] += (in_heights[idx(x+1,y)] + normals.col(idx(x+1,y))[0]) * mask(0, i);
+                out_heights[i] += (in_heights[idx(x,y+1)] + normals.col(idx(x,y+1))[1]) * mask(1, i);
+                out_heights[i] /= ws_sum;
+            }
         }
     }
 
