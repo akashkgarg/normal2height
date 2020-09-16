@@ -38,8 +38,12 @@ add_executable(n2hgeo
 add_executable(h2n
     h2n.cpp)
 
+add_executable(h2mesh
+    h2mesh.cpp)
+
 include_directories(${PROJECT_SOURCE_DIR})
 include_directories(${EIGEN3_INCLUDE_DIR})
 target_link_libraries(n2hgeo Qt5::Gui)
 target_link_libraries(n2h Qt5::Gui)
 target_link_libraries(h2n Qt5::Gui)
+target_link_libraries(h2mesh Qt5::Gui)
