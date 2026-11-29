@@ -15,16 +15,19 @@ set(CMAKE_AUTOUIC ON)
 #-------------------------------------------------------------------------------
 
 set (CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} ${PROJECT_SOURCE_DIR}/cmake)
-set(CMAKE_PREFIX_PATH "~/Qt/5.15.0/clang_64/")
+# set(CMAKE_PREFIX_PATH "~Qt/6.9.2/macos/lib/cmake/Qt6") # ~/Qt/5.15.0/clang_64/")
 
+set (Qt6_DIR "~/Qt/6.9.2/macos/lib/cmake/Qt6")
 #------------------------------------------------------------------------------
 
 if(CMAKE_VERSION VERSION_LESS "3.7.0")
     set(CMAKE_INCLUDE_CURRENT_DIR ON)
 endif()
 
-find_package(Qt5 COMPONENTS Core Gui REQUIRED)
-find_package(Eigen3 REQUIRED)
+include (eigen)
+
+# Find Qt 6 and its Core module
+find_package(Qt6 REQUIRED COMPONENTS Core Gui)
 
 # Compile target
 #------------------------------------------------------------------------------
@@ -42,8 +45,8 @@ add_executable(h2mesh
     h2mesh.cpp)
 
 include_directories(${PROJECT_SOURCE_DIR})
-include_directories(${EIGEN3_INCLUDE_DIR})
-target_link_libraries(n2hgeo Qt5::Gui)
-target_link_libraries(n2h Qt5::Gui)
-target_link_libraries(h2n Qt5::Gui)
-target_link_libraries(h2mesh Qt5::Gui)
+# include_directories(${EIGEN3_INCLUDE_DIR})
+target_link_libraries(n2hgeo Qt6::Gui Eigen3::Eigen)
+target_link_libraries(n2h Qt6::Gui Eigen3::Eigen)
+target_link_libraries(h2n Qt6::Gui Eigen3::Eigen)
+target_link_libraries(h2mesh Qt6::Gui Eigen3::Eigen)
