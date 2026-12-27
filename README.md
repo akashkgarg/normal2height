@@ -33,6 +33,7 @@ line (or pass `-DQt6_DIR=...`) to match your install.
 mkdir -p build && cd build
 cmake .. -DCMAKE_BUILD_TYPE=Release
 make -j8
+cd ..
 ```
 
 This produces `n2h`, `n2hgeo`, `h2n` and `h2mesh` in `build/`.
